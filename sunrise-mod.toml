@@ -1,0 +1,51 @@
+id = "frontier"
+name = "Frontier"
+version = "1.0.4"
+description = "A minimap, a world map of everywhere you have been, waypoints, and nearby creatures (with their faces), dropped items (their icon and real name while Tab is held), things and storage on both maps. Square or round, north up or turning with you, with a cave view (under glass domes too) and layered cave views on the world map, each 16 blocks tall, day and night light and a paper or plain frame. Maps and waypoints are kept per server or world and per dimension."
+authors = ["Zekrenlight"]
+license = "MIT"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
+
+# Pinned for Starling Preview 8 (preview-2026.12.05, commit 7a34d592d5da792abe8a003eaab564f2711a83fb)
+# using the matching signed Sunrise Mod SDK 814d486 (sdk-814d486a73389a36d02a4e5b1e04e43edd13a439,
+# API 0.2, game 26.3) and Compile v2 mixins tool rev e59da909.
+# Almost all of Frontier runs on the mod API's hooks; the native part opens its settings
+# page from a key or `/frontier settings`, lists the creatures, things, dropped items and
+# marked blocks near the player (the mod API can't tell their types apart on a client),
+# finds their faces, and reads whether Tab is held and F3 is up.
+[native]
+game = "26.3"
+sunrise = "814d486a73389a36d02a4e5b1e04e43edd13a439"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+# Opens Frontier's page in Options > Mods... and lists nearby creatures (`crate::game::frontier_glue`).
+[[native.module]]
+id = "glue"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "frontier_glue"
+source = "src/native/glue.rs"
+
+# Once a frame, via `ClientGame::finish_render_frame` (in `functions.json`, replacing the
+# now cfg-gated/refused `native_render_frame_pre`): handles the settings key request, Tab/F3
+# state, server permission level, and the nearby creatures/objects/items/blocks list.
+[[native.mixin]]
+id = "frame"
+target = "sunrise_client_gameplay::game::native_hooks::render_frame_post::crate::game::ClientGame::finish_render_frame"
+kind = "HEAD"
+helper = "src/mixins/frame.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::ClientGame<'_>", value = "&mut *self" }]
+
+# NOTE on custom Settings Card hooks (`src/native/card.rs`, `src/mixins/card_*.rs`):
+# In Sunrise SDK 814d486 / Starling Preview 8 (post client/common split), all five Options
+# screen methods in `crates/sunrise-client-gameplay/src/game/interface/options.rs`
+# (`draw_options`, `options_mouse`, `options_drag`, `options_scroll`, `options_key`) live
+# inside `#[cfg(feature = "client")] impl crate::game::ClientGame<'_>` and are listed under
+# `refused` in `functions.json` with `E_MIXIN_NOT_REPLACEABLE: its impl is compiled only under
+# a cfg`, with no replaceable Options-screen hook alternatives in `functions.json`.
+# The card source files (`src/native/card.rs` and `src/mixins/card_*.rs`) are preserved and
+# ported to `ClientGame<'_>` for future re-enablement once Sunrise exposes replaceable Options
+# hooks. Meanwhile, Frontier's full settings menu remains accessible via Options > Mods >
+# Frontier, Frontier's Settings key, and `/frontier settings`, rendered by Sunrise/Starling's
+# native `Page::NativeMod` settings screen using all registered `SettingSpec` controls.

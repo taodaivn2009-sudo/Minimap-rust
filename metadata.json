@@ -1,0 +1,6 @@
+{
+  "name": "Frontier (Starling Preview Port)",
+  "description": "Clean port of the Frontier Rust mod for Starling Preview (Sunrise, Minecraft Java 26.3, Mod API 0.2) with automated GitHub Actions .smod build workflow.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

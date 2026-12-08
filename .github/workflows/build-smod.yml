@@ -1,0 +1,102 @@
+name: Build Frontier (.smod)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-smod:
+    name: Check, test, build & release frontier.smod
+    runs-on: ubuntu-latest
+    env:
+      SUNRISE_SDK_RELEASE: sdk-814d486a73389a36d02a4e5b1e04e43edd13a439
+      STARLING_PREVIEW_TAG: preview-2026.12.05
+      STARLING_PREVIEW_COMMIT: 7a34d592d5da792abe8a003eaab564f2711a83fb
+      SUNRISE_MIXINS_REV: e59da9094f0c2fdda6c627fe9eff22dec6a906f0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux system libraries linked by Sunrise native builds
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
+
+      - name: Install verified cargo-sunrise-mod from official Sunrise release
+        run: |
+          set -eu
+          RELEASE="$SUNRISE_SDK_RELEASE"
+          BASE="https://github.com/sunrise-org/sunrise/releases/download"
+          KEY="r53xb3cuafGxZSicLz06KC+xXp9NJdPH8snNmXo5pAc="
+          TOOL="tool-x86_64-unknown-linux-gnu.tar.xz"
+
+          TMPDIR="$(mktemp -d)"
+          trap 'rm -rf "$TMPDIR"' EXIT
+          cd "$TMPDIR"
+
+          curl -fsSLO "$BASE/$RELEASE/$TOOL"
+          curl -fsSLO "$BASE/$RELEASE/SHA256SUMS"
+          curl -fsSLO "$BASE/$RELEASE/SHA256SUMS.sig"
+
+          printf 'horizon release %s\n' "$RELEASE" | cat - SHA256SUMS > message
+          { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; printf '%s' "$KEY" | openssl base64 -d -A; } > key.der
+          signed=""
+          while read -r line || [ -n "$line" ]; do
+            [ -n "$line" ] || continue
+            printf '%s' "$line" | openssl base64 -d -A > signature
+            if openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey key.der -in message -sigfile signature >/dev/null 2>&1; then
+              signed=1
+              break
+            fi
+          done < SHA256SUMS.sig
+          [ -n "$signed" ] || { echo "SHA256SUMS is not signed by Sunrise" >&2; exit 1; }
+
+          grep " $TOOL\$" SHA256SUMS | sha256sum -c -
+          tar -xJf "$TOOL"
+          install -Dm755 cargo-sunrise-mod "$HOME/.local/bin/cargo-sunrise-mod"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Verify mod against pinned Sunrise SDK
+        run: cargo sunrise-mod check
+
+      - name: Run library unit tests
+        run: cargo test --lib
+
+      - name: Build frontier.smod package
+        run: |
+          cargo sunrise-mod build
+          test -f target/sunrise-mod/frontier.smod
+          ls -lh target/sunrise-mod/frontier.smod
+
+      - name: Upload frontier.smod artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontier-smod
+          path: target/sunrise-mod/frontier.smod
+          if-no-files-found: error
+
+      - name: Create or update GitHub Release (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Frontier for Starling Preview (${{ env.STARLING_PREVIEW_TAG }})
+          make_latest: true
+          prerelease: true
+          files: target/sunrise-mod/frontier.smod
+          body: |
+            Automated build of **Frontier** (`frontier.smod`) ported for **Starling Preview (Sunrise)**.
+
+            ### Compatibility
+            - **Starling Preview**: `Starling Preview 8` (`${{ env.STARLING_PREVIEW_TAG }}`, commit `${{ env.STARLING_PREVIEW_COMMIT }}`)
+            - **Minecraft / Mod API**: Java `26.3`, Sunrise Mod API `0.2`
+            - **Pinned Sunrise SDK**: `${{ env.SUNRISE_SDK_RELEASE }}`
+            - **Pinned Mixins Tool**: `${{ env.SUNRISE_MIXINS_REV }}`
+            - **Source commit**: `${{ github.sha }}`
