@@ -138,7 +138,7 @@ impl Faces {
             let ok = if self.made {
                 host.update_dynamic_texture(&id, s, s, &self.pixels).is_ok()
             } else {
-                host.create_dynamic_texture(&id, s, s, &self.pixels)
+                host.create_dynamic_texture(&id, s, s, 1, &self.pixels)
                     .or_else(|_| host.update_dynamic_texture(&id, s, s, &self.pixels))
                     .is_ok()
             };

@@ -2382,7 +2382,7 @@ impl Hooks for Frontier {
                     host.update_dynamic_texture(&id, side, side, &pixels)
                         .is_ok()
                 } else {
-                    host.create_dynamic_texture(&id, side, side, &pixels)
+                    host.create_dynamic_texture(&id, side, side, 1, &pixels)
                         .or_else(|_| host.update_dynamic_texture(&id, side, side, &pixels))
                         .is_ok()
                 };
@@ -2482,7 +2482,7 @@ impl Hooks for Frontier {
                     .floor()
                     .clamp(16.0, 1024.0) as u32;
                 let blank = vec![0u8; (tw * th * 4) as usize];
-                if host.create_dynamic_texture(&id, tw, th, &blank).is_ok() {
+                if host.create_dynamic_texture(&id, tw, th, 1, &blank).is_ok() {
                     made = Some((tw, th));
                     break;
                 }
